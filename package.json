@@ -1,0 +1,9 @@
+{
+  "name": "kedai-menu-qr",
+  "version": "1.0.0",
+  "description": "Menu QR, pesanan otomatis, dan layar kasir untuk kedai mahasiswa",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
