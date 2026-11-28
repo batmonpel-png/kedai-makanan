@@ -4,6 +4,6 @@
   "description": "Menu QR, pesanan otomatis, dan layar kasir untuk kedai mahasiswa",
   "private": true,
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": { "dev": "node server.js", "start": "node server.js" },
   "engines": { "node": ">=18" }
 }
