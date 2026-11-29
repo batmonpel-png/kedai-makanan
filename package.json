@@ -1,14 +1,12 @@
+
 {
   "name": "kedai-menu-qr",
   "version": "1.0.0",
   "description": "Menu QR, pesanan otomatis, dan layar kasir untuk kedai mahasiswa",
   "private": true,
   "main": "server.js",
-<<<<<<< Updated upstream
-  "scripts": { "dev": "node server.js", "start": "node server.js" },
-  "engines": { "node": ">=18" }
-=======
   "scripts": {
+    "dev": "node server.js",
     "start": "node server.js"
   },
   "engines": {
@@ -17,5 +15,4 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2"
   }
->>>>>>> Stashed changes
 }
