@@ -379,6 +379,9 @@ async function api(req, res, url) {
     if (m === 'POST' && p === '/api/kasir/shop') {
       const b = await readBody(req, 6 * 1024 * 1024);
       const s = db.shop;
+      // Simpan/validasi gambar QRIS lebih dulu agar tidak ada perubahan setengah jadi bila gagal.
+      let nextQrisImg = null;
+      if (typeof b.qrisImg === 'string') nextQrisImg = b.qrisImg === '' ? '' : saveImage(b.qrisImg);
       if ('name' in b) s.name = clean(b.name, 40) || s.name;
       if ('tagline' in b) s.tagline = clean(b.tagline, 120);
       if ('promo' in b) s.promo = clean(b.promo, 120);
@@ -387,12 +390,9 @@ async function api(req, res, url) {
       if ('eta' in b) s.eta = int(b.eta, 1, 240, s.eta);
       if ('cash' in b) s.cash = !!b.cash;
       if ('qris' in b) s.qris = !!b.qris;
-      if (!s.cash && !(s.qris && s.qrisImg)) s.cash = true; // minimal satu cara bayar
       if ('qrisName' in b) s.qrisName = clean(b.qrisName, 40);
-      if (typeof b.qrisImg === 'string') {
-        if (b.qrisImg === '') { removeImage(s.qrisImg); s.qrisImg = ''; }
-        else { const f = saveImage(b.qrisImg); removeImage(s.qrisImg); s.qrisImg = f; }
-      }
+      if (nextQrisImg !== null) { removeImage(s.qrisImg); s.qrisImg = nextQrisImg; }
+      if (!s.cash && !(s.qris && s.qrisImg)) s.cash = true; // minimal satu cara bayar
       if (b.newPin != null && b.newPin !== '') {
         const pin = String(b.newPin);
         if (!/^\d{4,12}$/.test(pin)) throw bad('PIN baru harus 4 sampai 12 angka.');
@@ -447,7 +447,7 @@ function route(req, res) {
     if (!/^[a-f0-9]{20}\.(png|jpg|webp)$/.test(n)) { res.writeHead(404, secHeaders()); return res.end(); }
     return serveFile(req, res, path.join(UP, n), true);
   }
-  if (/^\/[A-Za-z0-9._-]+\.(js|css|svg|ico|png)$/.test(rel)) return serveFile(req, res, path.join(PUB, rel.slice(1)));
+  if (/^\/[A-Za-z0-9._-]+\.(js|css|svg|ico|png|jpg|webp)$/.test(rel)) return serveFile(req, res, path.join(PUB, rel.slice(1)));
   res.writeHead(404, secHeaders({ 'Content-Type': 'text/plain; charset=utf-8' }));
   res.end('Tidak ditemukan');
 }
