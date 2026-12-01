@@ -14,7 +14,7 @@
     "migrate:supabase": "node scripts/migrate-to-supabase.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": "22.x"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2"
