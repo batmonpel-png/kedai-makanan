@@ -90,6 +90,7 @@ function renderCartBar() {
 function backbar(title, act) { return '<div class="backbar"><button class="icon-btn" data-act="' + (act || 'home') + '" aria-label="Kembali">' + ic('back') + '</button><h2>' + esc(title) + '</h2></div>'; }
 function panel(title, inner) { return '<div class="panel glass">' + (title ? '<div class="h3">' + esc(title) + '</div>' : '') + inner + '</div>'; }
 function payOpts() {
+  if (!S.shop) return ['cash'];
   var o = [];
   if (S.shop.cash) o.push('cash');
   if (S.shop.qris) o.push('qris');
@@ -97,6 +98,10 @@ function payOpts() {
 }
 function renderCheckout() {
   var v = $('#v-checkout'), t = totals();
+  if (!S.shop) {
+    v.innerHTML = backbar('Checkout') + '<div class="page"><div class="panel glass empty-st"><b>Menu belum termuat</b><span class="muted">Periksa koneksi lalu coba lagi.</span><button class="btn btn-red" data-act="reload">Coba lagi</button></div></div>';
+    return;
+  }
   if (!t.cnt) { v.innerHTML = backbar('Checkout') + '<div class="page"><div class="panel glass empty-st"><b>Keranjangmu masih kosong</b><span class="muted">Pilih menu dulu, lalu kembali ke sini untuk membayar.</span><button class="btn btn-red" data-act="home">Lihat menu</button></div></div>'; return; }
   var disc = S.shop.discount > 0 ? '<label class="check"><input type="checkbox" id="f-student"><span>Saya mahasiswa dan akan menunjukkan KTM ke kasir. Diskon ' + S.shop.discount + '%.</span></label>' : '';
   v.innerHTML = backbar('Checkout') + '<div class="page">' +
@@ -125,6 +130,7 @@ function renderPay() {
   }).join('');
 }
 function renderCoSum() {
+  if (!S.shop) return;
   var t = totals(), r = '<div><span>Subtotal (' + t.cnt + ' item)</span><b>' + rp(t.sub) + '</b></div>';
   if (t.disc) r += '<div class="ok"><span>Diskon mahasiswa ' + S.shop.discount + '%</span><b>-' + rp(t.disc) + '</b></div>';
   if (t.fee) r += '<div><span>Biaya layanan</span><b>' + rp(t.fee) + '</b></div>';
@@ -167,7 +173,7 @@ function trackHTML(o) {
   if (o.s === 9) return '<div class="stat glass cancel"><div><small>Status pesanan</small><h2>Pesanan dibatalkan</h2><p>Pesanan ini dibatalkan. Tanyakan ke kasir jika kamu merasa ini keliru.</p></div></div>';
   var s = stageOf(o), done = o.s === 5;
   var head = done ? 'Pesanan selesai' : ['', 'Menunggu pembayaran', 'Pembayaran diterima', 'Sedang dimasak', 'Pesanan siap disajikan'][s];
-  var sub = done ? 'Terima kasih sudah pesan di ' + S.shop.name + '. Selamat makan!' : ['',
+  var sub = done ? 'Terima kasih sudah pesan di ' + (S.shop ? S.shop.name : 'kedai') + '. Selamat makan!' : ['',
     o.method === 'qris' ? (o.paidClaim ? 'Kasir sedang memeriksa pembayaranmu.' : 'Selesaikan pembayaran QRIS di bawah.') : 'Bayar tunai di kasir dan tunjukkan kode pesananmu.',
     'Pembayaran sudah dikonfirmasi. Pesananmu masuk antrean dapur.',
     'Dapur sedang menyiapkan pesananmu. Perkiraan sekitar ' + (o.eta || 12) + ' menit.',
@@ -225,6 +231,9 @@ function renderOrder() {
   }
   if (!o) {
     var want = curCode;
+    if (!entry(want)) {
+      curCode = null; toast('Pesanan tidak ditemukan di perangkat ini.'); show('order'); return;
+    }
     v.innerHTML = backbar('Pesanan ' + want, 'orders') + '<div class="page"><div class="panel glass empty-st" id="oload"><b>Memuat pesanan...</b></div></div>';
     fetchOne(want).then(function () { if (view === 'order' && curCode === want) renderOrder(); }, function (err) {
       if (view !== 'order' || curCode !== want) return;
@@ -247,7 +256,8 @@ function renderOrderList() {
   }).join('');
 }
 function fetchOne(code) {
-  var e = entry(code); if (!e) return Promise.resolve();
+  var e = entry(code);
+  if (!e) { var err = new Error('Pesanan tidak ditemukan.'); err.status = 404; return Promise.reject(err); }
   return api('/api/orders/' + encodeURIComponent(code) + '?t=' + encodeURIComponent(e.token)).then(function (r) { cache[code] = r.order; return r.order; }, function (err) {
     if (err.status === 404) { cache[code] = null; mine = mine.filter(function (x) { return x.code !== code; }); ls.set('mk.orders', mine); }
     throw err;

@@ -42,22 +42,52 @@ document.addEventListener('pointerdown', unlockAudio, { passive: true });
 document.addEventListener('keydown', unlockAudio);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) { wake(); if (running) { clearTimeout(pollT); poll(); } } });
 
-/* ---------- login ---------- */
-function loginView(msg) {
-  stopCam(); running = false; clearTimeout(pollT);
+/* ---------- login / PIN pertama ---------- */
+function authShell(inner) {
   $('#app').className = '';
   $('#app').innerHTML = '<div class="bg" aria-hidden="true"></div>' + K.SPRITE +
-    '<div class="login"><form class="panel glass" id="lf"><span class="mark">' + ic('store') + '</span><h1>Layar kasir</h1><p class="muted">Masukkan PIN kasir untuk melihat pesanan masuk.</p>' +
+    '<div class="login"><form class="panel glass" id="lf">' + inner + '</form></div>' +
+    '<div class="toast" id="toast" role="status" aria-live="polite"></div>';
+}
+function loginView(msg) {
+  stopCam(); running = false; clearTimeout(pollT);
+  api('/api/kasir/setup').then(function (r) {
+    if (r && r.required) setupView(msg); else renderLogin(msg);
+  }, function () { renderLogin(msg); });
+}
+function renderLogin(msg) {
+  authShell('<span class="mark">' + ic('store') + '</span><h1>Layar kasir</h1><p class="muted">Masukkan PIN kasir untuk melihat pesanan masuk.</p>' +
     '<label class="fld" style="margin:0"><span>PIN</span><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="PIN kasir"></label>' +
     '<div class="err" id="e-pin" style="margin:0"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>' +
     '<button class="btn btn-red block" type="submit" id="btn-login">Masuk</button>' +
-    '<small>Bukan kasir? Menu pelanggan ada di <a href="/">halaman utama</a>.</small></form></div><div class="toast" id="toast" role="status" aria-live="polite"></div>';
+    '<small>Bukan kasir? Menu pelanggan ada di <a href="/">halaman utama</a>.</small>');
   var f = $('#lf'); var p = $('#pin'); if (p) p.focus();
   f.addEventListener('submit', function (e) {
     e.preventDefault(); unlockAudio();
     var b = $('#btn-login'); b.disabled = true; b.textContent = 'Memeriksa...';
     api('/api/kasir/login', { pin: $('#pin').value }).then(function () { start(); }, function (err) {
+      if (err.status === 409) return loginView(err.message);
       b.disabled = false; b.textContent = 'Masuk'; var el = $('#e-pin'); el.hidden = false; el.textContent = err.message; $('#pin').select();
+    });
+  });
+}
+function setupView(msg) {
+  authShell('<span class="mark">' + ic('store') + '</span><h1>Buat PIN kasir</h1><p class="muted">Ini instalasi baru. Buat PIN sendiri 6-12 angka. PIN ini melindungi pesanan dan pengaturan kedai.</p>' +
+    '<label class="fld" style="margin:0"><span>PIN baru</span><input id="pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" minlength="6" placeholder="6-12 angka"></label>' +
+    '<label class="fld" style="margin:0"><span>Ulangi PIN</span><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" minlength="6" placeholder="Ulangi PIN"></label>' +
+    '<div class="err" id="e-pin" style="margin:0"' + (msg ? '' : ' hidden') + '>' + esc(msg || '') + '</div>' +
+    '<button class="btn btn-red block" type="submit" id="btn-login">Buat PIN &amp; masuk</button>' +
+    '<small>Jangan pakai 123456, 111111, atau angka berurutan.</small>');
+  var f = $('#lf'); var p = $('#pin'); if (p) p.focus();
+  f.addEventListener('submit', function (e) {
+    e.preventDefault(); unlockAudio();
+    var pin = $('#pin').value, pin2 = $('#pin2').value, el = $('#e-pin');
+    function fail(m) { el.hidden = false; el.textContent = m; }
+    if (!/^\d{6,12}$/.test(pin)) return fail('PIN harus 6 sampai 12 angka.');
+    if (pin !== pin2) return fail('Ulangi PIN dengan angka yang sama.');
+    var b = $('#btn-login'); b.disabled = true; b.textContent = 'Menyimpan...';
+    api('/api/kasir/setup', { pin: pin }).then(function () { start(); }, function (err) {
+      b.disabled = false; b.textContent = 'Buat PIN & masuk'; fail(err.message);
     });
   });
 }
@@ -165,7 +195,6 @@ function orderCard(o) {
 function renderOrders() {
   var m = $('#kmain'); if (!m) return;
   var all = st.orders, h = '';
-  if (st.defaultPin) h += '<div class="banner"><span>PIN kasir masih 1234. Ganti sekarang agar orang lain tidak bisa masuk.</span><button class="btn btn-glass sm" data-act="tab" data-v="set">Ganti PIN</button></div>';
   h += '<div class="hint" id="audiohint" ' + (sound && !audioOk() ? '' : 'hidden') + '><span>Ketuk layar sekali agar bunyi notifikasi pesanan baru aktif.</span><button class="btn btn-red sm" data-act="unlock">Aktifkan bunyi</button></div>';
   if (focus) {
     var o = all.filter(function (x) { return x.code === focus; })[0];
@@ -337,23 +366,35 @@ function renderSet() {
   if (!setForm) setForm = { name: st.shop.name, tagline: st.shop.tagline, promo: st.shop.promo, discount: st.shop.discount, fee: st.shop.fee, eta: st.shop.eta, cash: st.shop.cash, qris: st.shop.qrisOn, qrisName: st.shop.qrisName };
   var f = setForm, qimg = setPend.qrisImg !== undefined ? setPend.qrisImg : st.shop.qrisImg;
   m.innerHTML = '<div class="admin" style="max-width:760px;width:100%;margin:0 auto">' +
-    (st.defaultPin ? '<div class="banner"><span>PIN kasir masih 1234. Ganti di bagian paling bawah halaman ini.</span></div>' : '') +
     panel('Profil kedai', fld('s-name', 'Nama kedai', f.name, 'maxlength="40"') + fld('s-tag', 'Kalimat sambutan', f.tagline, 'maxlength="120"') + fld('s-promo', 'Promo mahasiswa (teks di halaman depan)', f.promo, 'maxlength="120"') +
       '<div class="two">' + fld('s-disc', 'Diskon KTM (%)', f.discount, 'inputmode="numeric"') + fld('s-fee', 'Biaya layanan (Rp)', f.fee, 'inputmode="numeric"') + '</div>' + fld('s-eta', 'Perkiraan masak (menit)', f.eta, 'inputmode="numeric"')) +
     panel('Pembayaran', toggle('s-cash', 'Terima tunai', 'Pelanggan membayar di kasir', f.cash) + toggle('s-qris', 'Terima QRIS GoPay', 'Tampil saat checkout jika gambar QRIS sudah diunggah', f.qris) +
       '<div class="fld" style="margin-top:12px"><span>QRIS GoPay milikmu</span><div class="pv" id="q-pv" style="max-width:220px">' + (qimg ? '<img src="' + esc(qimg) + '" alt="QRIS" style="object-fit:contain;background:#fff">' : 'Belum ada QRIS') + '</div><input type="file" id="q-file" accept="image/*"><div style="display:flex;gap:8px"><button class="ib" data-act="q-rm" type="button">Hapus QRIS</button></div></div>' +
       fld('s-qname', 'Nama akun di QRIS (opsional)', f.qrisName, 'maxlength="40" placeholder="Contoh: Cabe Rawit Kampus"') + '<p class="note">Pakai gambar QRIS asli dari aplikasi GoPay Merchant atau GoBiz. Kasir tetap harus memeriksa notifikasi pembayaran sebelum menekan "Pembayaran diterima".</p>') +
-    panel('Keamanan', '<label class="fld"><span>PIN kasir baru (4 sampai 12 angka)</span><input id="s-pin" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="Kosongkan jika tidak diganti"></label>') +
+    panel('Keamanan', '<label class="fld"><span>PIN kasir baru (6-12 angka)</span><input id="s-pin" type="password" inputmode="numeric" maxlength="12" minlength="6" autocomplete="new-password" placeholder="Kosongkan jika tidak diganti"></label>' +
+      '<label class="fld"><span>Ulangi PIN baru</span><input id="s-pin2" type="password" inputmode="numeric" maxlength="12" minlength="6" autocomplete="new-password" placeholder="Ulangi PIN baru"></label>' +
+      '<p class="note">Setelah PIN diganti, semua perangkat lain yang masih login akan dikeluarkan.</p>' +
+      '<button class="btn btn-glass block" data-act="s-logout-all" type="button">Keluar dari semua perangkat</button>') +
     '<div id="s-err" class="err" hidden></div><button class="btn btn-red block" data-act="s-save" id="btn-ssave">Simpan pengaturan</button></div>';
 }
 function sErr(msg) { var e = $('#s-err'); if (e) { e.textContent = msg; e.hidden = !msg; } }
+function digits(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
 function saveSet() {
-  if (setBusy) return; setBusy = true;
+  if (setBusy) return;
+  var pin = ($('#s-pin') || {}).value || '';
+  var pin2 = ($('#s-pin2') || {}).value || '';
+  if (pin && !/^\d{6,12}$/.test(pin)) { sErr('PIN baru harus 6 sampai 12 angka.'); return; }
+  if (pin && pin !== pin2) { sErr('Ulangi PIN dengan angka yang sama.'); return; }
+  setBusy = true;
   var b = $('#btn-ssave'); b.disabled = true; b.textContent = 'Menyimpan...';
-  var body = { name: setForm.name, tagline: setForm.tagline, promo: setForm.promo, discount: setForm.discount, fee: setForm.fee, eta: setForm.eta, cash: setForm.cash, qris: setForm.qris, qrisName: setForm.qrisName };
+  var body = { name: setForm.name, tagline: setForm.tagline, promo: setForm.promo, discount: digits(setForm.discount), fee: digits(setForm.fee), eta: digits(setForm.eta), cash: setForm.cash, qris: setForm.qris, qrisName: setForm.qrisName };
   if (setPend.qrisImg !== undefined) body.qrisImg = setPend.qrisImg;
-  var pin = ($('#s-pin') || {}).value || ''; if (pin) body.newPin = pin;
-  api('/api/kasir/shop', body).then(function () { setBusy = false; setDirty = false; setPend = {}; setForm = null; toast('Pengaturan disimpan.'); poll(); }, function (e) { setBusy = false; b.disabled = false; b.textContent = 'Simpan pengaturan'; sErr(e.message); });
+  if (pin) body.newPin = pin;
+  api('/api/kasir/shop', body).then(function () {
+    setBusy = false; setDirty = false; setPend = {}; setForm = null;
+    toast(pin ? 'Pengaturan dan PIN disimpan. Perangkat lain dikeluarkan.' : 'Pengaturan disimpan.');
+    poll();
+  }, function (e) { setBusy = false; b.disabled = false; b.textContent = 'Simpan pengaturan'; sErr(e.message); });
 }
 
 /* ---------- aksi ---------- */
@@ -379,6 +420,10 @@ var ACT = {
   'qr-dl': function (el, id, v) { var c = cardCanvas(v); c.toBlob(function (b) { if (!b) return; var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'qr-' + (v ? 'meja-' + v : 'kedai') + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); }, 'image/png'); },
   'qr-print': printQR,
   'q-rm': function () { setPend.qrisImg = ''; setDirty = true; var p = $('#q-pv'); if (p) p.textContent = 'Belum ada QRIS'; },
+  's-logout-all': function () {
+    if (!window.confirm('Keluar dari semua perangkat? Semua session kasir akan dicabut.')) return;
+    api('/api/kasir/logout-all', {}).then(function () { loginView('Semua perangkat telah dikeluarkan. Masuk lagi dengan PIN.'); }, function (e) { toast(e.message); });
+  },
   's-save': saveSet
 };
 document.addEventListener('click', function (e) {
@@ -392,7 +437,7 @@ document.addEventListener('input', function (e) {
   var t = e.target, id = t.id; if (!id) return;
   if (id === 'qr-base') { base = t.value.trim(); ls.set('ks.base', base); drawQRGrid(); return; }
   if (id === 'qr-n') { tables = parseInt(t.value.replace(/\D/g, ''), 10) || 1; ls.set('ks.tables', tables); drawQRGrid(); return; }
-  if (!setForm || id.indexOf('s-') !== 0 || id === 's-pin') { if (id === 's-pin') setDirty = true; return; }
+  if (!setForm || id.indexOf('s-') !== 0 || id === 's-pin' || id === 's-pin2') { if (id === 's-pin' || id === 's-pin2') setDirty = true; return; }
   var map = { 's-name': 'name', 's-tag': 'tagline', 's-promo': 'promo', 's-disc': 'discount', 's-fee': 'fee', 's-eta': 'eta', 's-qname': 'qrisName' };
   if (map[id]) { setForm[map[id]] = t.value; setDirty = true; }
 });

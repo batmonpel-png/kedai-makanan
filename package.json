@@ -7,7 +7,11 @@
   "main": "server.js",
   "scripts": {
     "dev": "node server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node scripts/build-check.js",
+    "test": "node test/run-tests.js",
+    "check": "npm run build && npm test",
+    "migrate:supabase": "node scripts/migrate-to-supabase.js"
   },
   "engines": {
     "node": ">=18"
