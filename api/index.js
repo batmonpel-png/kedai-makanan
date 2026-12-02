@@ -9,7 +9,8 @@ module.exports = async function handler(req, res) {
   try {
     await app.handle(req, res);
   } catch (err) {
-    console.error(err);
+    app.logError(err, req, 'unhandled');
+    app.logConfig();
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
